@@ -16,16 +16,9 @@ from app.web import create_app
 
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Сервис синхронизации остатков WB FBS")
-    parser.add_argument(
-        "--once",
-        action="store_true",
-        help="Выполнить ровно один проход синхронизации и завершиться",
-    )
-    parser.add_argument(
-        "--confirm",
-        action="store_true",
-        help="Подтвердить массовое обнуление остатков (если файл отсутствует или пуст)",
-    )
+    parser.add_argument("--once", action="store_true", help="Один проход синхронизации")
+    parser.add_argument("--confirm", action="store_true", help="Подтвердить массовое обнуление")
+    parser.add_argument("--web-only", action="store_true", help="Только веб-дашборд без планировщика")
     return parser.parse_args()
 
 
@@ -62,7 +55,7 @@ async def run_cli_once(settings: Settings, confirm: bool) -> int:
         if run and run["id"] == run_id:
             print(f"[Run #{run_id}] status={run['status']} | {run['message']}")
             if run["status"] == "awaiting_confirmation":
-                print("Для подтверждения обнуления запустите: python main.py --once --confirm")
+                print("Для подтверждения обнуления: python3 main.py --once --confirm")
                 return 2
             return 0 if run["status"] in ("success", "partial") else 1
         return 1
@@ -75,15 +68,14 @@ def main() -> None:
     settings = Settings.from_env()
 
     if args.once or args.confirm:
-        exit_code = asyncio.run(run_cli_once(settings, confirm=args.confirm))
-        sys.exit(exit_code)
+        sys.exit(asyncio.run(run_cli_once(settings, confirm=args.confirm)))
 
     db, sync_service = build_components(settings)
     app = create_app(
         db=db,
         sync_service=sync_service,
         poll_interval_seconds=settings.poll_interval_seconds,
-        start_scheduler=True,
+        start_scheduler=not args.web_only,
     )
     uvicorn.run(app, host=settings.web_host, port=settings.web_port, log_level="info")
 
