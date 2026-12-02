@@ -1,0 +1,370 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Мониторинг остатков WB FBS</title>
+  <style>
+    :root {
+      --bg: #f6f7fb;
+      --card: #ffffff;
+      --text: #18202c;
+      --muted: #5b6576;
+      --border: #e3e7ef;
+      --primary: #5b21b6;
+      --primary-hover: #4c1d95;
+      --ok: #0f766e;
+      --ok-bg: #ccfbf1;
+      --warn: #b45309;
+      --warn-bg: #fef3c7;
+      --err: #b91c1c;
+      --err-bg: #fee2e2;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.45;
+    }
+    .container {
+      max-width: 1180px;
+      margin: 0 auto;
+      padding: 24px 16px 48px;
+    }
+    .header {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 20px;
+    }
+    h1 {
+      margin: 0;
+      font-size: 24px;
+    }
+    .subtitle {
+      color: var(--muted);
+      font-size: 14px;
+      margin-top: 4px;
+    }
+    .actions {
+      display: flex;
+      gap: 10px;
+      align-items: center;
+    }
+    button {
+      border: none;
+      border-radius: 8px;
+      padding: 10px 16px;
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.15s;
+    }
+    .btn-primary {
+      background: var(--primary);
+      color: #fff;
+    }
+    .btn-primary:hover { background: var(--primary-hover); }
+    .btn-danger {
+      background: var(--err);
+      color: #fff;
+    }
+    .btn-secondary {
+      background: #e5e7eb;
+      color: var(--text);
+    }
+    button:disabled {
+      opacity: 0.6;
+      cursor: wait;
+    }
+    .banner {
+      background: var(--warn-bg);
+      border: 1px solid #f59e0b;
+      color: #78350f;
+      border-radius: 12px;
+      padding: 16px 20px;
+      margin-bottom: 20px;
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+    }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+      gap: 14px;
+      margin-bottom: 20px;
+    }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 16px;
+    }
+    .metric-label {
+      color: var(--muted);
+      font-size: 13px;
+    }
+    .metric-value {
+      font-size: 26px;
+      font-weight: 700;
+      margin-top: 4px;
+    }
+    .badge {
+      display: inline-block;
+      padding: 3px 10px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 600;
+    }
+    .badge-success { background: var(--ok-bg); color: var(--ok); }
+    .badge-partial, .badge-awaiting_confirmation { background: var(--warn-bg); color: var(--warn); }
+    .badge-failed, .badge-running { background: var(--err-bg); color: var(--err); }
+    .section {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 18px;
+      margin-bottom: 20px;
+    }
+    .section-head {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 12px;
+    }
+    .section h2 {
+      margin: 0;
+      font-size: 18px;
+    }
+    .filters {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    input, select {
+      padding: 7px 10px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      font-size: 14px;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 14px;
+    }
+    th, td {
+      text-align: left;
+      padding: 9px 10px;
+      border-bottom: 1px solid var(--border);
+      vertical-align: top;
+    }
+    th {
+      color: var(--muted);
+      font-weight: 600;
+      background: #fafbfc;
+    }
+    code {
+      background: #f1f5f9;
+      padding: 2px 5px;
+      border-radius: 4px;
+      font-size: 13px;
+    }
+    .empty-state {
+      color: var(--muted);
+      padding: 18px 0;
+      text-align: center;
+    }
+  </style>
+</head>
+<body>
+<div class="container">
+  <div class="header">
+    <div>
+      <h1>Синхронизация остатков WB (FBS)</h1>
+      <div class="subtitle">Интервал автопрохода: каждые {{ poll_interval_seconds }} сек · Склад:
+        {% if latest_run and latest_run.warehouse_name %}
+          {{ latest_run.warehouse_name }} (ID {{ latest_run.warehouse_id }})
+        {% else %}
+          не определён
+        {% endif %}
+      </div>
+    </div>
+    <div class="actions">
+      <button class="btn-secondary" onclick="window.location.reload()">Обновить страницу</button>
+      <button id="syncBtn" class="btn-primary" onclick="triggerSync('/api/sync-now', 'syncBtn')">Запустить проход сейчас</button>
+    </div>
+  </div>
+
+  {% if pending_zero %}
+  <div class="banner">
+    <div>
+      <strong>Сервис остановлен перед массовым обнулением!</strong><br />
+      Причина: {{ pending_zero.reason }}. На складе «{{ pending_zero.warehouse_name }}» будет обнулено <strong>{{ pending_zero.items_to_zero }}</strong> позиций.
+    </div>
+    <button id="confirmBtn" class="btn-danger" onclick="triggerSync('/api/confirm', 'confirmBtn')">
+      Подтвердить обнуление
+    </button>
+  </div>
+  {% endif %}
+
+  {% if latest_run %}
+  <div class="grid">
+    <div class="card">
+      <div class="metric-label">Последний проход (#{{ latest_run.id }})</div>
+      <div style="margin-top: 6px;">
+        <span class="badge badge-{{ latest_run.status }}">{{ latest_run.status }}</span>
+      </div>
+      <div class="subtitle" style="margin-top: 6px;">
+        {{ latest_run.finished_at or latest_run.started_at }}
+      </div>
+    </div>
+    <div class="card">
+      <div class="metric-label">Обновлено на WB</div>
+      <div class="metric-value" style="color: var(--ok);">{{ latest_run.updated_count }}</div>
+      <div class="subtitle">Без изменений: {{ latest_run.unchanged_count }}</div>
+    </div>
+    <div class="card">
+      <div class="metric-label">Не прошло / с ошибкой</div>
+      <div class="metric-value" style="color: {% if latest_run.failed_count > 0 %}var(--err){% else %}var(--ok){% endif %};">
+        {{ latest_run.failed_count }}
+      </div>
+      <div class="subtitle">Сопоставлено с WB: {{ latest_run.matched_wb_items }}</div>
+    </div>
+    <div class="card">
+      <div class="metric-label">Строк в stocks.csv</div>
+      <div class="metric-value">{{ latest_run.total_csv_rows }}</div>
+      <div class="subtitle">Валидных баркодов: {{ latest_run.valid_csv_items }}</div>
+    </div>
+  </div>
+
+  <div class="card" style="margin-bottom: 20px;">
+    <strong>Итог последнего прохода:</strong> {{ latest_run.message }}
+  </div>
+  {% else %}
+  <div class="section">
+    <div class="empty-state">Проходов ещё не было. Нажмите «Запустить проход сейчас» или дождитесь планировщика.</div>
+  </div>
+  {% endif %}
+
+  <div class="section">
+    <div class="section-head">
+      <h2>Что не прошло в последнем проходе ({{ errors|length }})</h2>
+      <div class="filters">
+        <select id="stageFilter" onchange="filterErrors()">
+          <option value="">Все этапы</option>
+          <option value="csv">CSV (ошибки файла)</option>
+          <option value="catalog">Нет карточки в WB</option>
+          <option value="wb_api">Ошибка WB API</option>
+        </select>
+        <input id="searchInput" type="text" placeholder="Поиск по баркоду или причине..." oninput="filterErrors()" />
+      </div>
+    </div>
+    {% if errors %}
+    <table id="errorsTable">
+      <thead>
+        <tr>
+          <th>Этап</th>
+          <th>Баркод</th>
+          <th>chrtID</th>
+          <th>Значение в CSV</th>
+          <th>Код</th>
+          <th>Причина</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for err in errors %}
+        <tr data-stage="{{ err.stage }}">
+          <td><code>{{ err.stage }}</code></td>
+          <td><code>{{ err.barcode or '—' }}</code></td>
+          <td>{{ err.chrt_id or '—' }}</td>
+          <td><code>{{ err.raw_value or '—' }}</code></td>
+          <td><code>{{ err.reason_code }}</code></td>
+          <td>{{ err.message }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    {% else %}
+    <div class="empty-state">Ошибок в последнем проходе нет 🎉</div>
+    {% endif %}
+  </div>
+
+  <div class="section">
+    <div class="section-head">
+      <h2>История последних проходов</h2>
+    </div>
+    {% if recent_runs %}
+    <table>
+      <thead>
+        <tr>
+          <th>#</th>
+          <th>Время завершения</th>
+          <th>Триггер</th>
+          <th>Статус</th>
+          <th>Обновлено</th>
+          <th>Актуальны</th>
+          <th>Ошибки</th>
+          <th>Комментарий</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for run in recent_runs %}
+        <tr>
+          <td>{{ run.id }}</td>
+          <td>{{ run.finished_at or run.started_at }}</td>
+          <td><code>{{ run.trigger }}</code></td>
+          <td><span class="badge badge-{{ run.status }}">{{ run.status }}</span></td>
+          <td>{{ run.updated_count }}</td>
+          <td>{{ run.unchanged_count }}</td>
+          <td>{{ run.failed_count }}</td>
+          <td>{{ run.message }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    {% else %}
+    <div class="empty-state">История пока пуста.</div>
+    {% endif %}
+  </div>
+</div>
+
+<script>
+  async function triggerSync(endpoint, btnId) {
+    const btn = document.getElementById(btnId);
+    if (btn) btn.disabled = true;
+    try {
+      const resp = await fetch(endpoint, { method: 'POST' });
+      if (!resp.ok) {
+        alert('Ошибка запроса: ' + resp.status);
+      }
+      window.location.reload();
+    } catch (e) {
+      alert('Сетевая ошибка: ' + e);
+    } finally {
+      if (btn) btn.disabled = false;
+    }
+  }
+
+  function filterErrors() {
+    const stage = document.getElementById('stageFilter').value;
+    const query = document.getElementById('searchInput').value.toLowerCase().trim();
+    const rows = document.querySelectorAll('#errorsTable tbody tr');
+    rows.forEach(row => {
+      const rowStage = row.getAttribute('data-stage');
+      const text = row.innerText.toLowerCase();
+      const matchStage = !stage || rowStage === stage;
+      const matchQuery = !query || text.includes(query);
+      row.style.display = (matchStage && matchQuery) ? '' : 'none';
+    });
+  }
+</script>
+</body>
+</html>
