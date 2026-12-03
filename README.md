@@ -4,8 +4,8 @@
 
 ## Интерфейс
 
-![Дашборд](docs dashboard-overview.png)
-![История проходов](docs dashboard-runs-history.png)
+![Дашборд](docs/dashboard-overview.png)
+![История проходов](docs/dashboard-runs-history.png)
 
 ## Быстрый запуск
 
