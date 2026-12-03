@@ -295,9 +295,10 @@ def test_round2_multiwarehouse_orders_and_marking(tmp_path: Path) -> None:
             )
         if path == "/api/v3/supplies" and request.method == "POST":
             return httpx.Response(201, json={"id": "WB-GI-100"})
-        if path.startswith("/api/v3/supplies/WB-GI-100/orders/") and request.method == "PATCH":
-            oid = int(path.rsplit("/", 1)[-1])
-            supply_orders.append(("WB-GI-100", oid))
+        if path == "/api/marketplace/v3/supplies/WB-GI-100/orders" and request.method == "PATCH":
+            payload = json.loads(request.content.decode())
+            for oid in payload["orders"]:
+                supply_orders.append(("WB-GI-100", int(oid)))
             return httpx.Response(204)
         if path.endswith("/meta/sgtin") and request.method == "PUT":
             oid = int(path.split("/")[-3])

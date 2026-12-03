@@ -358,22 +358,12 @@ class WbClient:
         return str(resp.json()["id"])
 
     async def add_order_to_supply(self, supply_id: str, order_id: int) -> None:
-        try:
-            await self._request(
-                "PATCH",
-                f"{self.marketplace_api_url}/api/v3/supplies/{supply_id}/orders/{order_id}",
-                pace_marketplace=True,
-            )
-        except WbApiError as exc:
-            if exc.status_code in (404, 405):
-                await self._request(
-                    "PATCH",
-                    f"{self.marketplace_api_url}/api/v3/supplies/{supply_id}/orders",
-                    json_body={"orders": [order_id]},
-                    pace_marketplace=True,
-                )
-            else:
-                raise
+        await self._request(
+            "PATCH",
+            f"{self.marketplace_api_url}/api/marketplace/v3/supplies/{supply_id}/orders",
+            json_body={"orders": [order_id]},
+            pace_marketplace=True,
+        )
 
     async def set_order_sgtin(self, order_id: int, sgtin: str) -> None:
         await self._request(
