@@ -2,6 +2,11 @@
 
 Сервис считывает `stocks.csv`, вычитает активные заказы по каждому складу отдельно, передаёт актуальные остатки на склады Wildberries, собирает маркированные задания в поставку с привязкой кодов Честного Знака и отображает состояние на веб-дашборде.
 
+## Интерфейс
+
+![Дашборд](docs dashboard-overview.png)
+![История проходов](docs dashboard-runs-history.png)
+
 ## Быстрый запуск
 
 1. Подготовка окружения: `python3 -m venv .venv && source .venv/bin/activate && pip install -r requirements.txt && cp .env.example .env`

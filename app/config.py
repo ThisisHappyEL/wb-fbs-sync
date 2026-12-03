@@ -62,9 +62,9 @@ class Settings:
 
         return cls(
             wb_token=os.getenv("WB_TOKEN", "").strip(),
-            content_api_url=os.getenv("WB_CONTENT_API_URL", "https://content-api.essentq.ru").strip().rstrip("/"),
-            marketplace_api_url=os.getenv("WB_MARKETPLACE_API_URL", "https://marketplace-api.essentq.ru").strip().rstrip("/"),
-            common_api_url=os.getenv("WB_COMMON_API_URL", "https://common-api.essentq.ru").strip().rstrip("/"),
+            content_api_url=os.getenv("WB_CONTENT_API_URL", "https://content-api.wildberries.ru").strip().rstrip("/"),
+            marketplace_api_url=os.getenv("WB_MARKETPLACE_API_URL", "https://marketplace-api.wildberries.ru").strip().rstrip("/"),
+            common_api_url=os.getenv("WB_COMMON_API_URL", "https://common-api.wildberries.ru").strip().rstrip("/"),
             warehouse_id=warehouse_id,
             warehouse_name=os.getenv("WB_WAREHOUSE_NAME", "Основной склад").strip(),
             warehouse_aliases=_parse_warehouse_aliases(os.getenv("WB_WAREHOUSE_ALIASES")),
