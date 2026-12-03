@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import json
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any, AsyncIterator
@@ -54,14 +55,27 @@ def create_app(
 
     def _build_dashboard_payload() -> dict[str, Any]:
         latest_run = db.get_latest_run()
+        details: dict[str, Any] = {}
+        if latest_run and latest_run.get("details_json"):
+            try:
+                details = json.loads(latest_run["details_json"])
+            except ValueError:
+                details = {}
         errors = db.get_run_errors(latest_run["id"]) if latest_run else []
         recent_runs = db.get_recent_runs(limit=15)
         pending_zero = db.get_state(SyncService.PENDING_ZERO_KEY)
+        marked_orders = db.get_all_marked_orders()
+        marking_codes = db.get_marking_codes_summary()
+        active_supply_id = db.get_state(SyncService.ACTIVE_SUPPLY_KEY)
         return {
             "latest_run": latest_run,
+            "details": details,
             "errors": errors,
             "recent_runs": recent_runs,
             "pending_zero": pending_zero,
+            "marked_orders": marked_orders,
+            "marking_codes": marking_codes,
+            "active_supply_id": active_supply_id,
             "poll_interval_seconds": poll_interval_seconds,
         }
 

@@ -49,6 +49,9 @@ class Database:
                     updated_count INTEGER NOT NULL DEFAULT 0,
                     unchanged_count INTEGER NOT NULL DEFAULT 0,
                     failed_count INTEGER NOT NULL DEFAULT 0,
+                    orders_subtracted_count INTEGER NOT NULL DEFAULT 0,
+                    marked_assigned_count INTEGER NOT NULL DEFAULT 0,
+                    details_json TEXT NOT NULL DEFAULT '{}',
                     message TEXT NOT NULL DEFAULT ''
                 );
 
@@ -69,8 +72,46 @@ class Database:
                     key TEXT PRIMARY KEY,
                     value TEXT NOT NULL
                 );
+
+                CREATE TABLE IF NOT EXISTS marking_codes (
+                    code TEXT PRIMARY KEY,
+                    gtin TEXT NOT NULL,
+                    barcode TEXT NOT NULL,
+                    used_order_id INTEGER,
+                    used_at TEXT
+                );
+
+                CREATE INDEX IF NOT EXISTS idx_marking_codes_barcode ON marking_codes(barcode);
+
+                CREATE TABLE IF NOT EXISTS marked_orders (
+                    order_id INTEGER PRIMARY KEY,
+                    warehouse_id INTEGER NOT NULL,
+                    barcode TEXT NOT NULL,
+                    article TEXT NOT NULL,
+                    supply_id TEXT,
+                    sgtin_code TEXT,
+                    status TEXT NOT NULL,
+                    message TEXT NOT NULL DEFAULT '',
+                    updated_at TEXT NOT NULL
+                );
                 """
             )
+            cols = {
+                row["name"]
+                for row in conn.execute("PRAGMA table_info(sync_runs)").fetchall()
+            }
+            if "orders_subtracted_count" not in cols:
+                conn.execute(
+                    "ALTER TABLE sync_runs ADD COLUMN orders_subtracted_count INTEGER NOT NULL DEFAULT 0"
+                )
+            if "marked_assigned_count" not in cols:
+                conn.execute(
+                    "ALTER TABLE sync_runs ADD COLUMN marked_assigned_count INTEGER NOT NULL DEFAULT 0"
+                )
+            if "details_json" not in cols:
+                conn.execute(
+                    "ALTER TABLE sync_runs ADD COLUMN details_json TEXT NOT NULL DEFAULT '{}'"
+                )
 
     def create_run(self, *, started_at: str, trigger: str) -> int:
         with self._connect() as conn:
@@ -100,7 +141,11 @@ class Database:
         failed_count: int,
         message: str,
         errors: list[ErrorRecord],
+        orders_subtracted_count: int = 0,
+        marked_assigned_count: int = 0,
+        details: dict[str, Any] | None = None,
     ) -> None:
+        details_str = json.dumps(details or {}, ensure_ascii=False)
         with self._connect() as conn:
             conn.execute(
                 """
@@ -116,6 +161,9 @@ class Database:
                     updated_count = ?,
                     unchanged_count = ?,
                     failed_count = ?,
+                    orders_subtracted_count = ?,
+                    marked_assigned_count = ?,
+                    details_json = ?,
                     message = ?
                 WHERE id = ?
                 """,
@@ -131,6 +179,9 @@ class Database:
                     updated_count,
                     unchanged_count,
                     failed_count,
+                    orders_subtracted_count,
+                    marked_assigned_count,
+                    details_str,
                     message,
                     run_id,
                 ),
@@ -203,3 +254,100 @@ class Database:
     def delete_state(self, key: str) -> None:
         with self._connect() as conn:
             conn.execute("DELETE FROM app_state WHERE key = ?", (key,))
+
+    def upsert_marking_codes(self, entries: list[tuple[str, str, str]]) -> None:
+        """entries: list of (code, gtin, barcode)"""
+        if not entries:
+            return
+        with self._connect() as conn:
+            conn.executemany(
+                """
+                INSERT OR IGNORE INTO marking_codes (code, gtin, barcode)
+                VALUES (?, ?, ?)
+                """,
+                entries,
+            )
+
+    def get_available_marking_code(self, barcode: str) -> str | None:
+        with self._connect() as conn:
+            row = conn.execute(
+                """
+                SELECT code FROM marking_codes
+                WHERE barcode = ? AND used_order_id IS NULL
+                ORDER BY rowid ASC LIMIT 1
+                """,
+                (barcode,),
+            ).fetchone()
+            return str(row["code"]) if row else None
+
+    def mark_code_used(self, code: str, order_id: int, used_at: str) -> None:
+        with self._connect() as conn:
+            conn.execute(
+                """
+                UPDATE marking_codes
+                SET used_order_id = ?, used_at = ?
+                WHERE code = ?
+                """,
+                (order_id, used_at, code),
+            )
+
+    def get_marking_codes_summary(self) -> list[dict[str, Any]]:
+        with self._connect() as conn:
+            rows = conn.execute(
+                "SELECT code, barcode, used_order_id, used_at FROM marking_codes ORDER BY rowid ASC"
+            ).fetchall()
+            return [dict(r) for r in rows]
+
+    def get_marked_order(self, order_id: int) -> dict[str, Any] | None:
+        with self._connect() as conn:
+            row = conn.execute(
+                "SELECT * FROM marked_orders WHERE order_id = ?",
+                (order_id,),
+            ).fetchone()
+            return dict(row) if row else None
+
+    def upsert_marked_order(
+        self,
+        *,
+        order_id: int,
+        warehouse_id: int,
+        barcode: str,
+        article: str,
+        supply_id: str | None,
+        sgtin_code: str | None,
+        status: str,
+        message: str,
+        updated_at: str,
+    ) -> None:
+        with self._connect() as conn:
+            conn.execute(
+                """
+                INSERT INTO marked_orders (
+                    order_id, warehouse_id, barcode, article, supply_id, sgtin_code, status, message, updated_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT(order_id) DO UPDATE SET
+                    supply_id = COALESCE(excluded.supply_id, marked_orders.supply_id),
+                    sgtin_code = COALESCE(excluded.sgtin_code, marked_orders.sgtin_code),
+                    status = excluded.status,
+                    message = excluded.message,
+                    updated_at = excluded.updated_at
+                """,
+                (
+                    order_id,
+                    warehouse_id,
+                    barcode,
+                    article,
+                    supply_id,
+                    sgtin_code,
+                    status,
+                    message,
+                    updated_at,
+                ),
+            )
+
+    def get_all_marked_orders(self) -> list[dict[str, Any]]:
+        with self._connect() as conn:
+            rows = conn.execute(
+                "SELECT * FROM marked_orders ORDER BY order_id DESC"
+            ).fetchall()
+            return [dict(r) for r in rows]
